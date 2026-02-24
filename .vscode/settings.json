@@ -1,0 +1,15 @@
+{
+  "dart.flutterHotReloadOnSave": "allIfDirty",
+  "dart.flutterHotRestartOnSave": false,
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 300,
+  "dart.enableSdkFormatter": true,
+  "[dart]": {
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll": "explicit"
+    },
+    "editor.defaultFormatter": "Dart-Code.dart-code"
+  },
+  "dart.hotReloadOnSave": "allIfDirty"
+}
