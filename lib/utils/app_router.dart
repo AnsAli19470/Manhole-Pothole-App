@@ -4,9 +4,11 @@ import '../screens/splash_screen.dart';
 import '../screens/role_selection_screen.dart';
 import '../screens/citizen/login_screen.dart';
 import '../screens/citizen/signup_screen.dart';
+import '../screens/citizen/verify_email_screen.dart';
 import '../screens/citizen/dashboard_screen.dart';
 import '../screens/citizen/report_issue_screen.dart';
 import '../screens/authority/login_screen.dart';
+import '../screens/forgot_password_screen.dart';
 import '../screens/authority/dashboard_screen.dart';
 import '../screens/authority/report_detail_screen.dart';
 import '../screens/authority/analytics_screen.dart';
@@ -28,8 +30,24 @@ final GoRouter router = GoRouter(
       builder: (context, state) => const CitizenLoginScreen(),
     ),
     GoRoute(
+      path: '/citizen/forgot-password',
+      builder: (context, state) =>
+          const ForgotPasswordScreen(isAuthority: false),
+    ),
+    GoRoute(
       path: '/citizen/signup',
       builder: (context, state) => const CitizenSignUpScreen(),
+    ),
+    GoRoute(
+      name: 'citizenVerifyEmail',
+      path: '/citizen/verify-email',
+      builder: (context, state) {
+        final extra = state.extra;
+        final email = extra is String
+            ? extra
+            : (state.uri.queryParameters['email'] ?? '');
+        return VerifyEmailScreen(contactEmail: email);
+      },
     ),
     GoRoute(
       path: '/citizen/dashboard',
@@ -57,8 +75,22 @@ final GoRouter router = GoRouter(
       builder: (context, state) => const AuthorityLoginScreen(),
     ),
     GoRoute(
+      path: '/authority/forgot-password',
+      builder: (context, state) =>
+          const ForgotPasswordScreen(isAuthority: true),
+    ),
+    GoRoute(
       path: '/authority/dashboard',
-      builder: (context, state) => const AuthorityDashboardScreen(),
+      builder: (context, state) {
+        final tab = (state.uri.queryParameters['tab'] ?? '').toLowerCase();
+        final idx = switch (tab) {
+          'accepted' => 0,
+          'pending' => 1,
+          'rejected' => 2,
+          _ => 1,
+        };
+        return AuthorityDashboardScreen(initialStatusTabIndex: idx);
+      },
     ),
     GoRoute(
       path: '/authority/report-detail/:id',

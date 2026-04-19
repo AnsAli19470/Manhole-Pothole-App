@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Server-only: OTP hashes (Cloud Functions admin SDK only).
+    match /emailOtpCodes/{userId} {
+      allow read, write: if false;
+    }
+
+    // Citizen profiles: users cannot flip emailVerifiedByOtp to true (only Functions can).
+    match /users/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.emailVerifiedByOtp == false;
+      allow update: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.emailVerifiedByOtp == resource.data.emailVerifiedByOtp;
+    }
+
+    // Maps National ID (10 digits) → Firebase Auth email for login.
+    match /nationalIdIndex/{nationalId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.uid;
+      allow update, delete: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+    }
+
+    // Authority allowlist/profile. Create these docs from backend/admin only.
+    match /authorities/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    function isAuthority() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/authorities/$(request.auth.uid));
+    }
+
+    // Reports submitted by citizens; visible to authenticated users.
+    match /reports/{reportId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      // Only authority accounts can change report status (accept/reject/resolve).
+      allow update, delete: if isAuthority();
+    }
+  }
+}

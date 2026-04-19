@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
+import '../../providers/language_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/user.dart';
 import '../../utils/app_localizations.dart';
@@ -22,13 +24,20 @@ class _AccountTabState extends State<AccountTab> {
   bool _isEditing = false;
   final DateTime _memberSince = DateTime(2025, 11, 19);
 
+  void _setLanguage(String languageCode) {
+    final langProvider = Provider.of<LanguageProvider>(context, listen: false);
+    langProvider.setLocale(Locale(languageCode));
+  }
+
   @override
   void initState() {
     super.initState();
     final user = Provider.of<AuthProvider>(context, listen: false).currentUser;
     _nameController = TextEditingController(text: user?.fullName ?? '');
     _idController = TextEditingController(text: user?.nationalId ?? '');
-    _phoneController = TextEditingController(text: user?.phone ?? '');
+    _phoneController = TextEditingController(
+      text: (user?.phone ?? '').replaceAll(RegExp(r'\\D'), ''),
+    );
     _emailController = TextEditingController(text: user?.email ?? '');
   }
 
@@ -41,18 +50,26 @@ class _AccountTabState extends State<AccountTab> {
     super.dispose();
   }
 
-  void _handleSave() {
+  Future<void> _handleSave() async {
     if (_formKey.currentState!.validate()) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final user = authProvider.currentUser;
       if (user != null) {
-        authProvider.updateUser(
+        // Normalize phone: digits only, require exactly 12 digits
+        final normalizedPhone = _phoneController.text.replaceAll(
+          RegExp(r'\\D'),
+          '',
+        );
+        _phoneController.text = normalizedPhone;
+
+        await authProvider.updateUser(
           user.copyWith(
-            fullName: _nameController.text.trim(),
-            phone: _phoneController.text.trim(),
+            // Name is immutable after account creation
+            phone: normalizedPhone,
             email: _emailController.text.trim(),
           ),
         );
+        if (!mounted) return;
         setState(() {
           _isEditing = false;
         });
@@ -89,6 +106,7 @@ class _AccountTabState extends State<AccountTab> {
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context);
     final authProvider = Provider.of<AuthProvider>(context);
+    final langProvider = Provider.of<LanguageProvider>(context);
     final user = authProvider.currentUser;
     final baseTeal = AppTheme.primaryGreen;
     const pageBg = Color(0xFFF4FBF9);
@@ -140,7 +158,8 @@ class _AccountTabState extends State<AccountTab> {
                         value: _nameController.text,
                         baseTeal: baseTeal,
                         cardBg: cardBg,
-                        isEditable: _isEditing,
+                        // Name is not editable once account is created
+                        isEditable: false,
                         controller: _nameController,
                         keyboardType: TextInputType.name,
                         validator: (value) {
@@ -170,11 +189,17 @@ class _AccountTabState extends State<AccountTab> {
                         isEditable: _isEditing,
                         controller: _phoneController,
                         keyboardType: TextInputType.phone,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(12),
+                        ],
                         validator: (value) {
                           if (!_isEditing) return null;
-                          if (value == null || value.trim().isEmpty) {
-                            return '';
-                          }
+                          final digits = (value ?? '').replaceAll(
+                            RegExp(r'\\D'),
+                            '',
+                          );
+                          if (digits.length != 12) return '';
                           return null;
                         },
                       ),
@@ -253,11 +278,15 @@ class _AccountTabState extends State<AccountTab> {
                       _buildInfoCard(
                         icon: Icons.person_outline,
                         label: localizations.translate('account_type'),
-                        value: localizations.translate(
-                          (user?.role.name ?? 'citizen') == 'authority'
-                              ? 'authority'
-                              : 'citizen',
-                        ),
+                        value: user == null
+                            ? '-'
+                            : localizations.translate(
+                                user.role == UserRole.authority
+                                    ? 'authority'
+                                    : (user.residency == CitizenResidency.citizen
+                                          ? 'residency_saudi_citizen'
+                                          : 'residency_resident'),
+                              ),
                         baseTeal: baseTeal,
                         cardBg: cardBg,
                         isEditable: false,
@@ -274,16 +303,49 @@ class _AccountTabState extends State<AccountTab> {
                         isEditable: false,
                       ),
                       const SizedBox(height: 12),
+                      _buildInfoCard(
+                        icon: Icons.workspace_premium_outlined,
+                        label: localizations.translate('total_points'),
+                        value: '${user?.points ?? 0}',
+                        baseTeal: baseTeal,
+                        cardBg: const Color(0xFFFFF7DD),
+                        isEditable: false,
+                        valueStyle: const TextStyle(
+                          color: Color(0xFF92400E),
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          height: 1.0,
+                        ),
+                        iconBg: const Color(0xFFFBBF24),
+                        iconColor: const Color(0xFF92400E),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildLanguageCard(
+                        localizations: localizations,
+                        baseTeal: baseTeal,
+                        isArabic: langProvider.isArabic,
+                      ),
+                      const SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
-                        child: TextButton(
+                        height: 52,
+                        child: ElevatedButton.icon(
                           onPressed: _handleLogout,
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.red,
-                            padding: EdgeInsets.zero,
+                          style: ElevatedButton.styleFrom(
+                            elevation: 0,
+                            backgroundColor: const Color(0xFFE11D48),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                          child: Center(
-                            child: Text(localizations.translate('logout')),
+                          icon: const Icon(Icons.logout, size: 18),
+                          label: Text(
+                            localizations.translate('logout'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -294,6 +356,107 @@ class _AccountTabState extends State<AccountTab> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLanguageCard({
+    required AppLocalizations localizations,
+    required Color baseTeal,
+    required bool isArabic,
+  }) {
+    Widget pill({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? baseTeal : Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected ? baseTeal : const Color(0xFFDDE5E7),
+                width: 1.2,
+              ),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: baseTeal.withOpacity(0.18),
+                        blurRadius: 10,
+                        offset: const Offset(0, 6),
+                      ),
+                    ]
+                  : [],
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : const Color(0xFF334155),
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFDDE5E7), width: 1),
+      ),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  localizations.translate('language'),
+                  style: TextStyle(
+                    color: baseTeal,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Color.lerp(baseTeal, Colors.white, 0.86),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.language, color: baseTeal, size: 22),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              pill(
+                label: localizations.translate('arabic'),
+                selected: isArabic,
+                onTap: () => _setLanguage('ar'),
+              ),
+              const SizedBox(width: 12),
+              pill(
+                label: localizations.translate('english'),
+                selected: !isArabic,
+                onTap: () => _setLanguage('en'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -403,6 +566,10 @@ class _AccountTabState extends State<AccountTab> {
     TextEditingController? controller,
     TextInputType? keyboardType,
     String? Function(String?)? validator,
+    List<TextInputFormatter>? inputFormatters,
+    TextStyle? valueStyle,
+    Color? iconBg,
+    Color? iconColor,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -418,11 +585,11 @@ class _AccountTabState extends State<AccountTab> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: iconBg ?? Colors.white,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: const Color(0xFFDDE5E7), width: 1),
             ),
-            child: Icon(icon, color: baseTeal, size: 20),
+            child: Icon(icon, color: iconColor ?? baseTeal, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -451,6 +618,7 @@ class _AccountTabState extends State<AccountTab> {
                     child: TextFormField(
                       controller: controller,
                       keyboardType: keyboardType,
+                      inputFormatters: inputFormatters,
                       style: TextStyle(
                         color: Color.lerp(baseTeal, Colors.black, 0.25),
                         fontSize: 14,
@@ -470,11 +638,12 @@ class _AccountTabState extends State<AccountTab> {
                     value.isEmpty ? '-' : value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Color.lerp(baseTeal, Colors.black, 0.25),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: valueStyle ??
+                        TextStyle(
+                          color: Color.lerp(baseTeal, Colors.black, 0.25),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
               ],
             ),

@@ -104,156 +104,152 @@ class RewardsTab extends StatelessWidget {
                 ),
               ),
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              child: Directionality(
-                // Keep this card visually identical in English + Arabic.
-                textDirection: TextDirection.ltr,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Top Row: Your Points (left) + Your Level mini-card (right)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Left: Your Points
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                localizations.translate('your_points'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF64748B),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top Row: Your Points + Your Level mini-card (RTL-aware)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Points section (right in RTL, left in LTR)
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              localizations.translate('your_points'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
                               ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 42,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFFBBF24),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(
-                                      Icons.emoji_events,
-                                      color: Color(0xFF92400E),
-                                      size: 24,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    '$currentPoints',
-                                    style: const TextStyle(
-                                      color: Color(0xFF92400E), // Brown
-                                      fontSize: 36,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.0,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        // Right: Your Level mini-card
-                        SizedBox(
-                          width: 110,
-                          height: 76,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.06),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
                             ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 10,
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            const SizedBox(height: 8),
+                            Row(
                               children: [
-                                Text(
-                                  localizations.translate('your_level'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Color(0xFF64748B),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.1,
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFBBF24),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.emoji_events,
+                                    color: Color(0xFF92400E),
+                                    size: 24,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(width: 10),
                                 Text(
-                                  '$currentLevel',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: baseTeal,
-                                    fontSize: 28,
+                                  '$currentPoints',
+                                  style: const TextStyle(
+                                    color: Color(0xFF92400E), // Brown
+                                    fontSize: 36,
                                     fontWeight: FontWeight.w800,
                                     height: 1.0,
                                   ),
                                 ),
                               ],
                             ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      // Right: Your Level mini-card
+                      SizedBox(
+                        width: 110,
+                        height: 76,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.06),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                localizations.translate('your_level'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.1,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$currentLevel',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: baseTeal,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    // Next Level Row
-                    Row(
-                      children: [
-                        Text(
-                          localizations.translate('next_level'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  // Next Level Row
+                  Row(
+                    children: [
+                      Text(
+                        localizations.translate('next_level'),
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '$remaining ${localizations.translate('points_to_next_level')}',
                           style: const TextStyle(
-                            color: Color(0xFF64748B),
+                            color: Color(0xFF334155),
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            '$remaining ${localizations.translate('points_to_next_level')}',
-                            style: const TextStyle(
-                              color: Color(0xFF334155),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    // Progress Bar (force LTR)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: LinearProgressIndicator(
-                          value: progress.clamp(0.0, 1.0),
-                          minHeight: 10,
-                          backgroundColor: const Color(0xFFE5E7EB),
-                          valueColor: AlwaysStoppedAnimation<Color>(baseTeal),
-                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  // Progress Bar (force LTR)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: LinearProgressIndicator(
+                        value: progress.clamp(0.0, 1.0),
+                        minHeight: 10,
+                        backgroundColor: const Color(0xFFE5E7EB),
+                        valueColor: AlwaysStoppedAnimation<Color>(baseTeal),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),

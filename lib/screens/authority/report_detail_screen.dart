@@ -7,20 +7,57 @@ import '../../models/report.dart';
 import '../../utils/app_localizations.dart';
 import '../../utils/app_theme.dart';
 
-class ReportDetailScreen extends StatelessWidget {
+class ReportDetailScreen extends StatefulWidget {
   final String reportId;
 
   const ReportDetailScreen({super.key, required this.reportId});
 
   @override
+  State<ReportDetailScreen> createState() => _ReportDetailScreenState();
+}
+
+class _ReportDetailScreenState extends State<ReportDetailScreen> {
+  bool _isUpdating = false;
+
+  Future<void> _setStatus(ReportStatus status) async {
+    setState(() => _isUpdating = true);
+    try {
+      final reportProvider =
+          Provider.of<ReportProvider>(context, listen: false);
+      await reportProvider.updateReportStatus(widget.reportId, status);
+      if (!mounted) return;
+      final tab = switch (status) {
+        ReportStatus.accepted => 'accepted',
+        ReportStatus.rejected => 'rejected',
+        _ => 'pending',
+      };
+      context.go('/authority/dashboard?tab=$tab');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isUpdating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to update status: $e')),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context);
     final reportProvider = Provider.of<ReportProvider>(context);
-    final report = reportProvider.reports.firstWhere(
-      (r) => r.id == reportId,
-      orElse: () => throw Exception('Report not found'),
-    );
     final baseTeal = AppTheme.primaryGreen;
+
+    final reportIndex =
+        reportProvider.reports.indexWhere((r) => r.id == widget.reportId);
+    if (reportIndex == -1) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(
+          child: Text(localizations.translate('no_reports_yet')),
+        ),
+      );
+    }
+    final report = reportProvider.reports[reportIndex];
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -89,7 +126,7 @@ class ReportDetailScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  localizations.translate(report.description),
+                  report.description,
                   style: const TextStyle(
                     color: Color(0xFF334155),
                     fontSize: 14,
@@ -108,12 +145,15 @@ class ReportDetailScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(Icons.location_on, color: baseTeal, size: 18),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        localizations.translate(report.location),
+                        report.location,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xFF334155),
                           fontSize: 13,
@@ -123,60 +163,56 @@ class ReportDetailScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 44,
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            reportProvider.updateReportStatus(
-                              report.id,
-                              ReportStatus.rejected,
-                            );
-                            context.pop();
-                          },
-                          icon: const Icon(Icons.close, size: 18),
-                          label: Text(localizations.translate('reject')),
-                          style: ElevatedButton.styleFrom(
-                            elevation: 0,
-                            backgroundColor: const Color(0xFFDC2626),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                const SizedBox(height: 24),
+                if (report.status == ReportStatus.pending) ...[
+                  if (_isUpdating)
+                    const Center(child: CircularProgressIndicator())
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 44,
+                            child: ElevatedButton.icon(
+                              onPressed: () => _setStatus(ReportStatus.rejected),
+                              icon: const Icon(Icons.close, size: 18),
+                              label: Text(localizations.translate('reject')),
+                              style: ElevatedButton.styleFrom(
+                                elevation: 0,
+                                backgroundColor: const Color(0xFFDC2626),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: SizedBox(
-                        height: 44,
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            reportProvider.updateReportStatus(
-                              report.id,
-                              ReportStatus.accepted,
-                            );
-                            context.pop();
-                          },
-                          icon: const Icon(Icons.check, size: 18),
-                          label: Text(localizations.translate('accept')),
-                          style: ElevatedButton.styleFrom(
-                            elevation: 0,
-                            backgroundColor: baseTeal,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
+                            height: 44,
+                            child: ElevatedButton.icon(
+                              onPressed: () =>
+                                  _setStatus(ReportStatus.accepted),
+                              icon: const Icon(Icons.check, size: 18),
+                              label: Text(localizations.translate('accept')),
+                              style: ElevatedButton.styleFrom(
+                                elevation: 0,
+                                backgroundColor: baseTeal,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
+                ] else ...[
+                  _statusChip(report.status, localizations),
+                ],
               ],
             ),
           ),
@@ -186,7 +222,7 @@ class ReportDetailScreen extends StatelessWidget {
         currentIndex: 0,
         onTap: (i) {
           if (i == 0) {
-            context.pop();
+            context.go('/authority/dashboard');
           } else {
             context.go('/authority/dashboard');
           }
@@ -278,28 +314,30 @@ class ReportDetailScreen extends StatelessWidget {
   }
 
   Widget _buildReportImage(String imageUrl) {
+    if (imageUrl.isEmpty) {
+      return Container(
+        color: const Color(0xFFF1F5F9),
+        child: const Icon(Icons.image, color: Color(0xFF94A3B8), size: 48),
+      );
+    }
     final isNetwork =
         imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
     if (isNetwork) {
       return Image.network(
         imageUrl,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          return Container(
-            color: const Color(0xFFF1F5F9),
-            child: const Center(
-              child: Icon(Icons.image, size: 64, color: Color(0xFF94A3B8)),
-            ),
-          );
-        },
+        errorBuilder: (context, error, stackTrace) => Container(
+          color: const Color(0xFFF1F5F9),
+          child: const Center(
+            child: Icon(Icons.image, size: 64, color: Color(0xFF94A3B8)),
+          ),
+        ),
       );
     }
-
     final file = File(imageUrl);
     if (file.existsSync()) {
       return Image.file(file, fit: BoxFit.cover);
     }
-
     return Container(
       color: const Color(0xFFF1F5F9),
       child: const Center(

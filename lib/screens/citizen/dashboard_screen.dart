@@ -1,5 +1,9 @@
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/auth_provider.dart';
 import 'home_tab.dart';
 import 'track_tab.dart';
 import 'rewards_tab.dart';
@@ -32,6 +36,17 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, _tabs.length - 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      if (auth.needsCitizenEmailVerification) {
+        final u = FirebaseAuth.instance.currentUser;
+        context.goNamed(
+          'citizenVerifyEmail',
+          extra: u?.email ?? '',
+        );
+      }
+    });
   }
 
   Future<bool> _onWillPop() async {

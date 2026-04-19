@@ -35,13 +35,11 @@ class SplashScreen extends StatelessWidget {
                       children: [
                         const SizedBox(height: 40),
                         // App Logo
-                        ClipOval(
-                          child: Image.asset(
-                            'lib/assets/images/app_icon.png',
-                            width: 180,
-                            height: 180,
-                            fit: BoxFit.cover,
-                          ),
+                        Image.asset(
+                          'lib/assets/images/app_icon.png',
+                          width: 200,
+                          height: 200,
+                          fit: BoxFit.contain,
                         ),
                         const SizedBox(height: 32),
                         // App Name

@@ -22,8 +22,9 @@ class _TrackTabState extends State<TrackTab> {
     final localizations = AppLocalizations.of(context);
     final reportProvider = Provider.of<ReportProvider>(context);
     final authProvider = Provider.of<AuthProvider>(context);
-    final userReports = reportProvider.getUserReports(
-      authProvider.currentUser?.fullName ?? '',
+    final userReports = reportProvider.getUserReportsByUid(
+      authProvider.currentUser?.id,
+      authProvider.currentUser?.fullName,
     );
 
     final filteredReports = _activeOnly
@@ -107,7 +108,14 @@ class _TrackTabState extends State<TrackTab> {
               ],
             ),
             const SizedBox(height: 14),
-            Expanded(child: _buildReportsList(filteredReports, localizations)),
+            Expanded(
+              child: _buildReportsList(
+                filteredReports,
+                localizations,
+                userReports.isNotEmpty,
+                _activeOnly,
+              ),
+            ),
           ],
         ),
       ),
@@ -117,11 +125,17 @@ class _TrackTabState extends State<TrackTab> {
   Widget _buildReportsList(
     List<Report> reports,
     AppLocalizations localizations,
+    bool userHasAnyReports,
+    bool activeFilterOn,
   ) {
     if (reports.isEmpty) {
+      final message = userHasAnyReports && activeFilterOn
+          ? localizations.translate('no_active_reports')
+          : localizations.translate('no_reports_yet');
       return Center(
         child: Text(
-          localizations.translate('no_reports_yet'),
+          message,
+          textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyLarge,
         ),
       );
@@ -337,6 +351,17 @@ class _TrackTabState extends State<TrackTab> {
   }
 
   Widget _buildReportImage(String imageUrl) {
+    if (imageUrl.isEmpty) {
+      return Container(
+        width: 78,
+        height: 78,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const Icon(Icons.image, color: Color(0xFF94A3B8)),
+      );
+    }
     final isNetwork =
         imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
     if (isNetwork) {

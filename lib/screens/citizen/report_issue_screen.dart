@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import '../../providers/report_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/report.dart';
@@ -21,21 +24,161 @@ class ReportIssueScreen extends StatefulWidget {
 class _ReportIssueScreenState extends State<ReportIssueScreen> {
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _descriptionController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  final MapController _mapController = MapController();
   File? _imageFile;
   bool _isAnalyzing = false;
   int _step = 0; // 0 = upload, 1 = map, 2 = review
   String? _detectedIssue;
   String? _confidence;
+  String? _rawDetectedLabel;
   final int _bonusPoints = 50;
 
   // Default: Riyadh (Saudi Arabia)
   LatLng _selectedLatLng = const LatLng(24.7136, 46.6753);
-  final String _simulatedLocationName = 'Al Malqa, Riyadh';
+  String _locationName = 'Al Malqa, Riyadh';
+  bool _isLocating = false;
+  bool _isSearching = false;
+  List<Map<String, dynamic>> _searchResults = [];
 
   @override
   void dispose() {
     _descriptionController.dispose();
+    _searchController.dispose();
     super.dispose();
+  }
+
+  /// Fetch real GPS location and move map marker
+  Future<void> _fetchGpsLocation() async {
+    setState(() => _isLocating = true);
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Please enable location services')),
+          );
+        }
+        setState(() => _isLocating = false);
+        return;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Location permission denied')),
+            );
+          }
+          setState(() => _isLocating = false);
+          return;
+        }
+      }
+      if (permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Location permission permanently denied. Enable it in Settings.',
+              ),
+            ),
+          );
+        }
+        setState(() => _isLocating = false);
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      final latLng = LatLng(position.latitude, position.longitude);
+
+      // Reverse-geocode via Nominatim
+      String name =
+          '${position.latitude.toStringAsFixed(4)}, '
+          '${position.longitude.toStringAsFixed(4)}';
+      try {
+        final uri = Uri.parse(
+          'https://nominatim.openstreetmap.org/reverse'
+          '?lat=${position.latitude}&lon=${position.longitude}'
+          '&format=json',
+        );
+        final resp = await http
+            .get(uri, headers: {'User-Agent': 'amaar_app'})
+            .timeout(const Duration(seconds: 6));
+        if (resp.statusCode == 200) {
+          final data = json.decode(resp.body);
+          name = data['display_name'] ?? name;
+        }
+      } catch (_) {}
+
+      if (mounted) {
+        setState(() {
+          _selectedLatLng = latLng;
+          _locationName = name;
+          _isLocating = false;
+        });
+        _mapController.move(latLng, 15);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLocating = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not get location: $e')));
+      }
+    }
+  }
+
+  /// Search Nominatim for a typed address
+  Future<void> _searchLocation(String query) async {
+    if (query.trim().isEmpty) {
+      setState(() => _searchResults = []);
+      return;
+    }
+    setState(() => _isSearching = true);
+    try {
+      final uri = Uri.parse(
+        'https://nominatim.openstreetmap.org/search'
+        '?q=${Uri.encodeComponent(query)}&format=json&limit=5',
+      );
+      final resp = await http
+          .get(uri, headers: {'User-Agent': 'amaar_app'})
+          .timeout(const Duration(seconds: 6));
+      if (resp.statusCode == 200) {
+        final List data = json.decode(resp.body);
+        setState(() {
+          _searchResults = data
+              .map<Map<String, dynamic>>(
+                (e) => {
+                  'name': e['display_name'] as String,
+                  'lat': double.parse(e['lat'].toString()),
+                  'lon': double.parse(e['lon'].toString()),
+                },
+              )
+              .toList();
+        });
+      }
+    } catch (_) {
+    } finally {
+      setState(() => _isSearching = false);
+    }
+  }
+
+  void _selectSearchResult(Map<String, dynamic> result) {
+    final latLng = LatLng(result['lat'] as double, result['lon'] as double);
+    setState(() {
+      _selectedLatLng = latLng;
+      _locationName = result['name'] as String;
+      _searchResults = [];
+      _searchController.clear();
+    });
+    _mapController.move(latLng, 15);
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -58,13 +201,27 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
         );
         final result = await reportProvider.analyzeImage(image.path);
         final parsed = (result ?? '').split('|');
-        final issueType = parsed.isNotEmpty ? parsed[0] : '';
+        final issueType = parsed.isNotEmpty ? parsed[0].trim() : '';
         final confidence = parsed.length > 1 ? parsed[1] : null;
 
-        final displayIssue = switch (issueType) {
-          'Pothole' => 'Pothole on Road',
-          '' => 'Reported Issue',
-          _ => issueType,
+        final normalized = issueType.toLowerCase();
+        final detectedKey = normalized.contains('pothole')
+            ? 'pothole'
+            : (normalized.contains('manhole') ? 'open_manhole' : 'unknown');
+
+        final displayIssue = switch (detectedKey) {
+          'pothole' => 'Pothole Detected',
+          'open_manhole' => 'Open Manhole Detected',
+          _ => 'Reported Issue',
+        };
+
+        final defaultDescription = switch (detectedKey) {
+          'pothole' =>
+            'Pothole detected on the road surface. This can damage vehicles and may cause accidents. Please repair it as soon as possible.',
+          'open_manhole' =>
+            'Open manhole detected. This is an immediate safety hazard for drivers and pedestrians. Please secure the area and fix it urgently.',
+          _ =>
+            'An issue was detected and needs inspection and appropriate action.',
         };
 
         // We intentionally don't show the detailed result on this UI mock.
@@ -74,10 +231,10 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
             _isAnalyzing = false;
             _step = 1; // Move to map step
             _detectedIssue = displayIssue;
+            _rawDetectedLabel = issueType.isEmpty ? null : issueType;
             _confidence = confidence;
             if (_descriptionController.text.trim().isEmpty) {
-              _descriptionController.text =
-                  'A dangerous pothole that affects both drivers and pedestrians, and requires immediate repair to prevent accidents.';
+              _descriptionController.text = defaultDescription;
             }
           });
         }
@@ -125,16 +282,18 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       title: _detectedIssue ?? 'Reported Issue',
       description: _descriptionController.text.trim(),
-      location: _simulatedLocationName,
-      imageUrl: _imageFile!.path,
+      location: _locationName,
+      // TODO: upload to Firebase Storage for cross-device viewing.
+      imageUrl: '',
       date: DateTime.now(),
       status: ReportStatus.pending,
       reportedBy: authProvider.currentUser?.fullName ?? 'Unknown',
+      reportedByUid: authProvider.currentUser?.id,
       aiConfidence: _confidence,
-      issueType: _detectedIssue ?? 'Unknown',
+      issueType: _rawDetectedLabel ?? _detectedIssue ?? 'Unknown',
     );
 
-    reportProvider.addReport(report);
+    await reportProvider.addReport(report);
 
     if (mounted) _close(context);
   }
@@ -327,7 +486,126 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ),
                 ),
               ] else if (_step == 1) ...[
-                // Map Card (Saudi / Riyadh)
+                // ── GPS button ────────────────────────────────────────────
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _isLocating ? null : _fetchGpsLocation,
+                    icon: _isLocating
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.my_location, size: 20),
+                    label: Text(
+                      _isLocating
+                          ? localizations.translate('locating')
+                          : localizations.translate('use_my_location'),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: baseTeal,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // ── Search box ────────────────────────────────────────────
+                Column(
+                  children: [
+                    TextField(
+                      controller: _searchController,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: _searchLocation,
+                      decoration: InputDecoration(
+                        hintText: localizations.translate('search_location'),
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _isSearching
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFDDE5E7),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFDDE5E7),
+                          ),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                    // Search results dropdown
+                    if (_searchResults.isNotEmpty)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(top: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFDDE5E7)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.08),
+                              blurRadius: 8,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: _searchResults.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (context, i) {
+                            final r = _searchResults[i];
+                            return ListTile(
+                              dense: true,
+                              leading: Icon(
+                                Icons.location_on_outlined,
+                                color: baseTeal,
+                                size: 20,
+                              ),
+                              title: Text(
+                                r['name'] as String,
+                                style: const TextStyle(fontSize: 13),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onTap: () => _selectSearchResult(r),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                // ── Map Card ──────────────────────────────────────────────
                 Container(
                   width: double.infinity,
                   decoration: BoxDecoration(
@@ -340,13 +618,19 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: SizedBox(
-                    height: 360,
+                    height: 320,
                     child: FlutterMap(
+                      mapController: _mapController,
                       options: MapOptions(
                         initialCenter: _selectedLatLng,
-                        initialZoom: 10.5,
+                        initialZoom: 12,
                         onTap: (tapPosition, point) {
-                          setState(() => _selectedLatLng = point);
+                          setState(() {
+                            _selectedLatLng = point;
+                            _locationName =
+                                '${point.latitude.toStringAsFixed(4)}, '
+                                '${point.longitude.toStringAsFixed(4)}';
+                          });
                         },
                       ),
                       children: [
@@ -402,6 +686,22 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(height: 8),
+                // Selected location label
+                Row(
+                  children: [
+                    Icon(Icons.location_on, color: baseTeal, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _locationName,
+                        style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 18),
                 SizedBox(
@@ -499,7 +799,9 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        localizations.translate(_detectedIssue ?? 'Reported Issue'),
+                        localizations.translate(
+                          _detectedIssue ?? 'Reported Issue',
+                        ),
                         style: TextStyle(
                           color: baseTeal,
                           fontSize: 20,
@@ -632,27 +934,31 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
                     children: [
                       Icon(Icons.location_on, color: baseTeal, size: 20),
                       const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            localizations.translate('location'),
-                            style: const TextStyle(
-                              color: Color(0xFF64748B),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              localizations.translate('location'),
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            localizations.translate(_simulatedLocationName),
-                            style: TextStyle(
-                              color: Color.lerp(baseTeal, Colors.black, 0.25),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                            const SizedBox(height: 2),
+                            Text(
+                              _locationName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Color.lerp(baseTeal, Colors.black, 0.25),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),

@@ -35,6 +35,15 @@ class AppLocalizations {
       'national_id': 'National ID/Iqama',
       'password': 'Password',
       'forgot_password': 'Forgot password?',
+      'forgot_password_title': 'Forgot your password?',
+      'forgot_password_subtitle_citizen':
+          'Enter your 10-digit National ID or Iqama. We will email you a secure link to set a new password for your account.',
+      'forgot_password_subtitle_authority':
+          'Enter the email address you use for your authority account. We will send you a link to choose a new password.',
+      'send_reset_link': 'Send reset email',
+      'reset_email_sent':
+          'If we find an account, you will receive an email shortly. Open the link to set a new password, then sign in again.',
+      'back_to_login': 'Back to sign in',
       'dont_have_account': "Don't have an account?",
       'create_account': 'Create a new account',
       'full_name': 'Full Name',
@@ -42,6 +51,18 @@ class AppLocalizations {
       'email': 'Email',
       'confirm_password': 'Confirm Password',
       'already_have_account': 'Already have an account?',
+
+      // Email verification (Firebase sends a link, not a numeric code)
+      'verify_email_title': 'Verify your email',
+      'verify_email_body':
+          'We sent a message to your inbox. Open the email and tap the verification link, then return here and tap Continue.',
+      'verify_email_continue': 'Continue',
+      'verify_email_resend': 'Resend email',
+      'verify_email_resent': 'Verification email sent',
+      'verify_email_resend_failed': 'Could not resend. Try again later.',
+      'verify_email_not_verified_yet':
+          'Not verified yet. Open the link in your email first.',
+      'verify_email_check_failed': 'Could not verify. Check your connection.',
 
       // Dashboard
       'home': 'Home',
@@ -51,10 +72,12 @@ class AppLocalizations {
       'resolved': 'Resolved',
       'current_points': 'Points',
       'your_points': 'Your Points',
+      'total_points': 'Total Points',
       'view_rewards': 'View Rewards',
       'report_issue': 'Report Issue',
       'report_issue_subtitle': 'Take a photo and AI will classify it',
       'no_reports_yet': 'No reports yet',
+      'your_reports': 'Your Reports',
       'start_reporting_city_issues': 'Start reporting\ncity issues',
 
       // Track
@@ -62,6 +85,8 @@ class AppLocalizations {
       'track_issues': 'Track Issues',
       'all_reports': 'All Reports',
       'active_only': 'Active Only',
+      'no_active_reports':
+          'No active reports right now (pending or accepted). Try All reports.',
 
       // Rewards
       'rewards': 'Rewards',
@@ -81,6 +106,12 @@ class AppLocalizations {
       'name': 'Name',
       'phone_number': 'Phone Number',
       'account_type': 'Account Type',
+      'national_id_ten_digits':
+          'National ID / Iqama must be exactly 10 digits',
+      'phone_ten_digits': 'Phone number must be exactly 10 digits',
+      'residency_saudi_citizen': 'Saudi citizen',
+      'residency_resident': 'Resident',
+      'registering_as': 'Registering as',
       'member_since': 'Member Since',
       // Aliases (some screens pass title-cased strings as keys)
       'Manage Account': 'Manage Account',
@@ -115,6 +146,9 @@ class AppLocalizations {
       'confidence': 'Confidence',
       'submit': 'Submit',
       'next': 'Next',
+      'use_my_location': 'Use My Location',
+      'locating': 'Locating…',
+      'search_location': 'Search for a location…',
       'road_maintenance': 'Road Maintenance',
       'you_can_edit_description': 'You can edit the description if needed',
       'submit_issue': 'Submit Issue',
@@ -135,6 +169,8 @@ class AppLocalizations {
       'generate_documents_subtitle':
           'Create comprehensive documents\nand visualize reports',
       'date_range': 'Date Range',
+      'date_range_all_time_caption': 'All recorded dates (no date filter)',
+      'analytics_period_covered': 'Active period (your device time):',
       'this_week': 'This Week',
       'this_month': 'This Month',
       'this_year': 'This Year',
@@ -143,7 +179,16 @@ class AppLocalizations {
       'in_progress': 'In Progress',
       'status': 'Status',
       'generate_pdf_document': 'Generate PDF Document',
+      'pdf_report_title': 'Amaar — Authority report',
+      'pdf_generated': 'Generated:',
+      'pdf_total_reports': 'Total reports in scope',
+      'pdf_status_breakdown': 'Status breakdown',
+      'pdf_no_issue_types': 'No issue types for this selection.',
+      'pdf_export_failed': 'Could not create PDF. Try again.',
       'visualize_reports': 'Visualize Reports',
+      'analytics_chart_caption':
+          'One chart: status counts and top issue types for your current filters.',
+      'chart_close': 'Close',
       'accepted': 'Accepted',
       'rejected': 'Rejected',
       'reject': 'Reject',
@@ -165,7 +210,7 @@ class AppLocalizations {
       'vision_2030': 'متوافق مع رؤية السعودية ٢٠٣٠',
       'get_started': 'ابدأ',
       'who_are_you': 'من أنت؟',
-      'citizen': 'مواطن',
+      'citizen': 'مواطن/مقيم',
       'authority': 'جهة مختصة',
 
       // Language
@@ -179,6 +224,15 @@ class AppLocalizations {
       'national_id': 'رقم الهوية/الإقامة',
       'password': 'كلمة المرور',
       'forgot_password': 'نسيت كلمة المرور؟',
+      'forgot_password_title': 'هل نسيت كلمة المرور؟',
+      'forgot_password_subtitle_citizen':
+          'أدخل رقم الهوية أو الإقامة المكوّن من 10 أرقام. سنرسل إلى بريدك المسجّل رابطًا آمناً لتعيين كلمة مرور جديدة.',
+      'forgot_password_subtitle_authority':
+          'أدخل البريد الإلكتروني الذي تستخدمه لحساب الهيئة. سنرسل إليك رابطاً لاختيار كلمة مرور جديدة.',
+      'send_reset_link': 'إرسال بريد إعادة التعيين',
+      'reset_email_sent':
+          'إن وُجد حساب مرتبط بهذا البريد، ستصلك رسالة قريباً. افتح الرابط لتعيين كلمة مرور جديدة ثم سجّل الدخول.',
+      'back_to_login': 'العودة إلى تسجيل الدخول',
       'dont_have_account': 'ليس لديك حساب مسجل ؟',
       'create_account': 'إنشاء حساب جديد',
       'full_name': 'الاسم',
@@ -189,6 +243,18 @@ class AppLocalizations {
       'confirm_password': 'تأكيد كلمة المرور',
       'already_have_account': 'لديك حساب بالفعل؟',
 
+      // Email verification
+      'verify_email_title': 'تحقَّق من بريدك الإلكتروني',
+      'verify_email_body':
+          'أرسلنا رسالة إلى بريدك. افتح البريد واضغط رابط التحقق، ثم عد هنا واضغط «متابعة».',
+      'verify_email_continue': 'اكمل',
+      'verify_email_resend': 'إعادة إرسال البريد',
+      'verify_email_resent': 'تم إرسال بريد التحقق',
+      'verify_email_resend_failed': 'تعذّر الإرسال. حاول لاحقًا.',
+      'verify_email_not_verified_yet':
+          'لم يتم التحقق بعد. افتح الرابط في بريدك أولًا.',
+      'verify_email_check_failed': 'تعذّر التحقق. تحقق من الاتصال.',
+
       // Dashboard
       'home': 'الرئيسية',
       'welcome_back': 'مرحباً بعودتك',
@@ -197,10 +263,12 @@ class AppLocalizations {
       'resolved': 'تم الحل',
       'current_points': 'النقاط',
       'your_points': 'نقاطك',
+      'total_points': 'إجمالي النقاط',
       'view_rewards': 'عرض المكافآت',
       'report_issue': 'الإبلاغ عن مشكلة',
       'report_issue_subtitle': 'التقط صورة وسيقوم الذكاء الاصطناعي بتصنيفها',
       'no_reports_yet': 'لا توجد بلاغات بعد',
+      'your_reports': 'بلاغاتك',
       'start_reporting_city_issues': 'ابدأ الإبلاغ عن\nمشاكل المدينة',
 
       // Track
@@ -208,6 +276,8 @@ class AppLocalizations {
       'track_issues': 'متابعة البلاغات',
       'all_reports': 'جميع البلاغات',
       'active_only': 'النشطة فقط',
+      'no_active_reports':
+          'لا توجد بلاغات نشطة الآن (قيد الانتظار أو مقبولة). جرّب «جميع البلاغات».',
 
       // Rewards
       'rewards': 'المكافآت',
@@ -227,6 +297,12 @@ class AppLocalizations {
       'name': 'الاسم',
       'phone_number': 'رقم الهاتف',
       'account_type': 'نوع الحساب',
+      'national_id_ten_digits':
+          'يجب أن يتكون رقم الهوية/الإقامة من 10 أرقام',
+      'phone_ten_digits': 'يجب أن يتكون رقم الجوال من 10 أرقام',
+      'residency_saudi_citizen': 'مواطن سعودي',
+      'residency_resident': 'مقيم',
+      'registering_as': 'التسجيل كـ',
       'member_since': 'عضو منذ',
       // Aliases (some screens pass title-cased strings as keys)
       'Manage Account': 'إدارة الحساب',
@@ -261,6 +337,9 @@ class AppLocalizations {
       'confidence': 'الثقة',
       'submit': 'إرسال',
       'next': 'التالي',
+      'use_my_location': 'استخدام موقعي',
+      'locating': 'جارٍ تحديد الموقع…',
+      'search_location': 'ابحث عن موقع…',
       'road_maintenance': 'صيانة الطرق',
       'you_can_edit_description': 'يمكنك تعديل الوصف إذا لزم الأمر',
       'submit_issue': 'إرسال البلاغ',
@@ -280,6 +359,8 @@ class AppLocalizations {
       'generate_documents': 'إنشاء المستندات',
       'generate_documents_subtitle': 'إنشاء مستندات شاملة\nوعرض التقارير بصريا',
       'date_range': 'نطاق التاريخ',
+      'date_range_all_time_caption': 'جميع التواريخ المسجّلة (بدون تصفية بالتاريخ)',
+      'analytics_period_covered': 'الفترة المعتمدة (توقيت جهازك):',
       'this_week': 'هذا الأسبوع',
       'this_month': 'هذا الشهر',
       'this_year': 'هذا العام',
@@ -288,7 +369,16 @@ class AppLocalizations {
       'in_progress': 'قيد المعالجة',
       'status': 'الحالة',
       'generate_pdf_document': 'إنشاء مستند PDF',
+      'pdf_report_title': 'عمّار — تقرير الهيئة',
+      'pdf_generated': 'تاريخ الإنشاء:',
+      'pdf_total_reports': 'إجمالي البلاغات ضمن المعايير',
+      'pdf_status_breakdown': 'توزيع الحالات',
+      'pdf_no_issue_types': 'لا توجد أنواع مشاكل لهذا التصفية.',
+      'pdf_export_failed': 'تعذّر إنشاء ملف PDF. حاول مجددًا.',
       'visualize_reports': 'عرض التقارير',
+      'analytics_chart_caption':
+          'رسم واحد: عدد الحالات وأهم أنواع المشاكل حسب التصفية الحالية.',
+      'chart_close': 'إغلاق',
       'accepted': 'مقبول',
       'rejected': 'مرفوض',
       'reject': 'رفض',
@@ -328,7 +418,9 @@ class AppLocalizations {
   };
 
   String translate(String key) {
-    return _localizedValues[locale.languageCode]?[key] ?? key;
+    return _localizedValues[locale.languageCode]?[key] ??
+        _localizedValues['en']?[key] ??
+        key;
   }
 
   bool get isRTL => locale.languageCode == 'ar';

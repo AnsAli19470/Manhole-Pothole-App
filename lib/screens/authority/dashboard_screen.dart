@@ -1,15 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'dart:io';
+import 'package:intl/intl.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/report_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/report.dart';
+import '../../services/authority_analytics_pdf.dart';
 import '../../utils/app_localizations.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/report_analytics_filters.dart';
 
 class AuthorityDashboardScreen extends StatefulWidget {
-  const AuthorityDashboardScreen({super.key});
+  const AuthorityDashboardScreen({
+    super.key,
+    this.initialStatusTabIndex = 1,
+  });
+
+  /// 0 = Accepted, 1 = Pending, 2 = Rejected
+  final int initialStatusTabIndex;
 
   @override
   State<AuthorityDashboardScreen> createState() =>
@@ -27,7 +39,7 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen>
     super.initState();
     // Initialize with 3 tabs: Accepted, Pending, Rejected
     _statusTabController = TabController(length: 3, vsync: this);
-    _statusTabController.index = 1; // Start with Pending tab
+    _statusTabController.index = widget.initialStatusTabIndex.clamp(0, 2);
   }
 
   @override
@@ -449,6 +461,17 @@ class _AuthorityDashboardScreenState extends State<AuthorityDashboardScreen>
   }
 
   Widget _buildReportImage(String imageUrl) {
+    if (imageUrl.isEmpty) {
+      return Container(
+        width: 78,
+        height: 78,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const Icon(Icons.image, color: Color(0xFF94A3B8)),
+      );
+    }
     final isNetwork =
         imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
     if (isNetwork) {
@@ -553,10 +576,28 @@ class _AuthoritySettingsTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: Text(localizations.translate('logout')),
-            onTap: onLogout,
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: onLogout,
+              style: ElevatedButton.styleFrom(
+                elevation: 0,
+                backgroundColor: const Color(0xFFE11D48),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.logout, size: 18),
+              label: Text(
+                localizations.translate('logout'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -576,6 +617,374 @@ class _AuthorityAnalyticsTab extends StatefulWidget {
 class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
   String _selectedRangeKey = 'this_month';
   String _selectedStatusKey = 'all';
+  bool _pdfBusy = false;
+
+  List<Report> _reportsInSelectedDateRange(ReportProvider reportProvider) {
+    return ReportAnalyticsFilters.filterDateRange(
+      reportProvider.reports,
+      _selectedRangeKey,
+    );
+  }
+
+  List<Report> _reportsMatchingFilters(ReportProvider reportProvider) {
+    final inRange = _reportsInSelectedDateRange(reportProvider);
+    return ReportAnalyticsFilters.filterStatus(inRange, _selectedStatusKey);
+  }
+
+  /// When [AppLocalizations.translate] misses a key, avoids showing snake_case in the UI.
+  String _localize(
+    AppLocalizations loc,
+    String key, {
+    required String en,
+    required String ar,
+  }) {
+    final t = loc.translate(key);
+    if (t != key) return t;
+    return loc.isRTL ? ar : en;
+  }
+
+  /// Human-readable inclusive [start — end] for the current range preset, live from [DateTime.now].
+  String _formattedSelectedDateBounds(AppLocalizations loc) {
+    final b = ReportAnalyticsFilters.currentFilterBounds(_selectedRangeKey);
+    if (b == null) {
+      return _localize(
+        loc,
+        'date_range_all_time_caption',
+        en: 'All recorded dates (no date filter)',
+        ar: 'جميع التواريخ المسجّلة (بدون تصفية بالتاريخ)',
+      );
+    }
+    final fmt = DateFormat.yMMMd(loc.locale.toString());
+    return '${fmt.format(b.start)} — ${fmt.format(b.end)}';
+  }
+
+  /// Date range line for PDF / charts: preset name + concrete dates.
+  String _dateRangeLineForExports(AppLocalizations loc) {
+    return '${loc.translate('date_range')}: ${loc.translate(_selectedRangeKey)} · '
+        '${_formattedSelectedDateBounds(loc)}';
+  }
+
+  Future<void> _generatePdf(
+    BuildContext context,
+    ReportProvider reportProvider,
+    AppLocalizations loc,
+  ) async {
+    setState(() => _pdfBusy = true);
+    try {
+      final scoped = _reportsMatchingFilters(reportProvider);
+      final result = await AuthorityAnalyticsPdf.share(
+        scopedReports: scoped,
+        labels: AuthorityPdfLabels(
+          title: loc.translate('pdf_report_title'),
+          generatedPrefix: loc.translate('pdf_generated'),
+          dateRangeLine: _dateRangeLineForExports(loc),
+          statusFilterLine:
+              '${loc.translate('filter_by_status')}: ${_selectedStatusKey == 'all' ? loc.translate('all') : loc.translate(_selectedStatusKey)}',
+          totalReportsLine:
+              '${loc.translate('pdf_total_reports')}: ${scoped.length}',
+          statusBreakdownTitle: loc.translate('pdf_status_breakdown'),
+          pendingLabel: loc.translate('pending'),
+          acceptedLabel: loc.translate('accepted'),
+          resolvedLabel: loc.translate('resolved'),
+          rejectedLabel: loc.translate('rejected'),
+          topIssueTypesTitle: loc.translate('top_issue_types'),
+          noDataPlaceholder: loc.translate('pdf_no_issue_types'),
+        ),
+      );
+      if (context.mounted && result.method == 'saved') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('PDF saved: ${result.filePath}'),
+            backgroundColor: Colors.teal,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+    } catch (e, st) {
+      debugPrint('PDF export failed: $e\n$st');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${loc.translate('pdf_export_failed')}\n$e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pdfBusy = false);
+    }
+  }
+
+  void _showAnalyticsVisualization(
+    BuildContext context,
+    ReportProvider reportProvider,
+    AppLocalizations loc,
+    Color baseTeal,
+  ) {
+    final scoped = _reportsMatchingFilters(reportProvider);
+    final pendingCount =
+        scoped.where((r) => r.status == ReportStatus.pending).length;
+    final acceptedCount =
+        scoped.where((r) => r.status == ReportStatus.accepted).length;
+    final resolvedCount =
+        scoped.where((r) => r.status == ReportStatus.resolved).length;
+    final rejectedCount =
+        scoped.where((r) => r.status == ReportStatus.rejected).length;
+
+    final issueEntries = _issueTypeEntriesFor(scoped).take(8).toList();
+
+    final labels = <String>[
+      loc.translate('pending'),
+      loc.translate('accepted'),
+      loc.translate('resolved'),
+      loc.translate('rejected'),
+      ...issueEntries.map((e) => loc.translate(e.key)),
+    ];
+    final values = <int>[
+      pendingCount,
+      acceptedCount,
+      resolvedCount,
+      rejectedCount,
+      ...issueEntries.map((e) => e.value),
+    ];
+    final colors = <Color>[
+      const Color(0xFFF59E0B),
+      const Color(0xFF10B981),
+      const Color(0xFF059669),
+      const Color(0xFFEF4444),
+      const Color(0xFF3B82F6),
+      const Color(0xFF8B5CF6),
+      const Color(0xFFF97316),
+      const Color(0xFF06B6D4),
+      const Color(0xFFEC4899),
+      const Color(0xFF84CC16),
+      const Color(0xFF6366F1),
+      const Color(0xFF14B8A6),
+    ];
+
+    var maxY = values.fold<int>(
+      0,
+      (a, b) => a > b ? a : b,
+    ).toDouble();
+    if (maxY < 1) maxY = 4;
+    else maxY = maxY * 1.15;
+
+    final filterLine =
+        '${loc.translate('date_range')}: ${loc.translate(_selectedRangeKey)} · '
+        '${_formattedSelectedDateBounds(loc)} · '
+        '${loc.translate('filter_by_status')}: '
+        '${_selectedStatusKey == 'all' ? loc.translate('all') : loc.translate(_selectedStatusKey)} · '
+        '${loc.translate('pdf_total_reports')}: ${scoped.length}';
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.bar_chart_rounded, color: baseTeal, size: 26),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        loc.translate('visualize_reports'),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: baseTeal,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close),
+                      tooltip: loc.translate('chart_close'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  filterLine,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey.shade700,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  loc.translate('analytics_chart_caption'),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 320,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final n = labels.length;
+                      final chartW = math.max(
+                        constraints.maxWidth,
+                        n * 44.0,
+                      );
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: chartW,
+                          height: 320,
+                          child: BarChart(
+                            BarChartData(
+                              alignment: BarChartAlignment.spaceAround,
+                              maxY: maxY,
+                              barTouchData: BarTouchData(
+                                touchTooltipData: BarTouchTooltipData(
+                                  tooltipBgColor: Colors.grey.shade800,
+                                  getTooltipItem:
+                                      (group, groupIndex, rod, rodIndex) {
+                                    final i = group.x.toInt();
+                                    if (i < 0 || i >= labels.length) {
+                                      return null;
+                                    }
+                                    return BarTooltipItem(
+                                      '${labels[i]}\n${values[i]}',
+                                      const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              titlesData: FlTitlesData(
+                                show: true,
+                                topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
+                                leftTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 32,
+                                    interval: maxY > 10 ? maxY / 5 : 1,
+                                    getTitlesWidget: (v, meta) {
+                                      if (v != v.roundToDouble()) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Text(
+                                        v.toInt().toString(),
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: Colors.grey.shade700,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 52,
+                                    getTitlesWidget: (v, meta) {
+                                      final i = v.toInt();
+                                      if (i < 0 || i >= labels.length) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      final short = _shortChartLabel(labels[i]);
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Text(
+                                          short,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            color: Colors.grey.shade800,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              gridData: FlGridData(
+                                show: true,
+                                drawVerticalLine: false,
+                                horizontalInterval:
+                                    maxY > 10 ? maxY / 5 : 1,
+                                getDrawingHorizontalLine: (v) => FlLine(
+                                  color: Colors.grey.shade200,
+                                  strokeWidth: 1,
+                                ),
+                              ),
+                              borderData: FlBorderData(
+                                show: true,
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: Colors.grey.shade300,
+                                  ),
+                                  left: BorderSide(
+                                    color: Colors.grey.shade300,
+                                  ),
+                                ),
+                              ),
+                              barGroups: List.generate(
+                                n,
+                                (i) => BarChartGroupData(
+                                  x: i,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: values[i].toDouble(),
+                                      color: colors[i % colors.length],
+                                      width: 18,
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(4),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: Text(loc.translate('chart_close')),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static String _shortChartLabel(String s, [int maxLen = 12]) {
+    final t = s.trim();
+    if (t.length <= maxLen) return t;
+    return '${t.substring(0, maxLen - 1)}…';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -583,14 +992,19 @@ class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
     final reportProvider = Provider.of<ReportProvider>(context);
     final baseTeal = widget.baseTeal;
 
-    final total = reportProvider.reports.length;
-    final pendingCount = reportProvider.pendingReports.length;
-    final acceptedCount = reportProvider.acceptedReports.length;
-    final rejectedCount = reportProvider.rejectedReports.length;
-    final resolvedCount = reportProvider.resolvedReports.length;
+    final inRange = _reportsInSelectedDateRange(reportProvider);
+    final total = inRange.length;
+    final pendingCount =
+        inRange.where((r) => r.status == ReportStatus.pending).length;
+    final acceptedCount =
+        inRange.where((r) => r.status == ReportStatus.accepted).length;
+    final rejectedCount =
+        inRange.where((r) => r.status == ReportStatus.rejected).length;
+    final resolvedCount =
+        inRange.where((r) => r.status == ReportStatus.resolved).length;
 
-    final topIssueTypes = reportProvider.getIssueTypeStats().entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    final scoped = _reportsMatchingFilters(reportProvider);
+    final topIssueTypes = _issueTypeEntriesFor(scoped);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -612,41 +1026,13 @@ class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _statusRowPill(
-                  label: localizations.translate('pending'),
-                  pillBg: const Color(0xFFFFF3CD),
-                  pillFg: const Color(0xFFB45309),
-                  dot: const Color(0xFFFBBF24),
-                  value: pendingCount,
-                  max: total == 0 ? 1 : total,
-                ),
-                const SizedBox(height: 10),
-                _statusRowPill(
-                  label: localizations.translate('accepted'),
-                  pillBg: const Color(0xFFEFFDF4),
-                  pillFg: const Color(0xFF16A34A),
-                  dot: const Color(0xFF16A34A),
-                  value: acceptedCount,
-                  max: total == 0 ? 1 : total,
-                ),
-                const SizedBox(height: 10),
-                _statusRowPill(
-                  label: localizations.translate('resolved'),
-                  pillBg: const Color(0xFFEFFDF4),
-                  pillFg: const Color(0xFF16A34A),
-                  dot: const Color(0xFF16A34A),
-                  value: resolvedCount,
-                  max: total == 0 ? 1 : total,
-                  leadingIcon: Icons.check_box,
-                ),
-                const SizedBox(height: 10),
-                _statusRowPill(
-                  label: localizations.translate('rejected'),
-                  pillBg: const Color(0xFFFEE2E2),
-                  pillFg: const Color(0xFFDC2626),
-                  dot: const Color(0xFFDC2626),
-                  value: rejectedCount,
-                  max: total == 0 ? 1 : total,
+                ..._statusRowsForFilter(
+                  localizations: localizations,
+                  total: total,
+                  pendingCount: pendingCount,
+                  acceptedCount: acceptedCount,
+                  resolvedCount: resolvedCount,
+                  rejectedCount: rejectedCount,
                 ),
               ],
             ),
@@ -679,7 +1065,9 @@ class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
             height: 48,
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: () {},
+              onPressed: _pdfBusy
+                  ? null
+                  : () => _generatePdf(context, reportProvider, localizations),
               style: ElevatedButton.styleFrom(
                 elevation: 0,
                 backgroundColor: const Color(0xFF1F5E56),
@@ -688,7 +1076,16 @@ class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: Text(localizations.translate('generate_pdf_document')),
+              child: _pdfBusy
+                  ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(localizations.translate('generate_pdf_document')),
             ),
           ),
           const SizedBox(height: 12),
@@ -696,7 +1093,12 @@ class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
             height: 48,
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: () {},
+              onPressed: () => _showAnalyticsVisualization(
+                context,
+                reportProvider,
+                localizations,
+                baseTeal,
+              ),
               style: ElevatedButton.styleFrom(
                 elevation: 0,
                 backgroundColor: const Color(0xFF10B981),
@@ -711,6 +1113,88 @@ class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
         ],
       ),
     );
+  }
+
+  List<MapEntry<String, int>> _issueTypeEntriesFor(List<Report> reports) {
+    final Map<String, int> stats = {};
+    for (final r in reports) {
+      stats[r.issueType] = (stats[r.issueType] ?? 0) + 1;
+    }
+    final list = stats.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return list;
+  }
+
+  List<Widget> _statusRowsForFilter({
+    required AppLocalizations localizations,
+    required int total,
+    required int pendingCount,
+    required int acceptedCount,
+    required int resolvedCount,
+    required int rejectedCount,
+  }) {
+    final maxDen = total == 0 ? 1 : total;
+    final rows = <Widget>[];
+
+    void push(Widget w) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
+      rows.add(w);
+    }
+
+    bool show(String key) =>
+        _selectedStatusKey == 'all' || _selectedStatusKey == key;
+
+    if (show('pending')) {
+      push(
+        _statusRowPill(
+          label: localizations.translate('pending'),
+          pillBg: const Color(0xFFFFF3CD),
+          pillFg: const Color(0xFFB45309),
+          dot: const Color(0xFFFBBF24),
+          value: pendingCount,
+          max: maxDen,
+        ),
+      );
+    }
+    if (show('accepted')) {
+      push(
+        _statusRowPill(
+          label: localizations.translate('accepted'),
+          pillBg: const Color(0xFFEFFDF4),
+          pillFg: const Color(0xFF16A34A),
+          dot: const Color(0xFF16A34A),
+          value: acceptedCount,
+          max: maxDen,
+        ),
+      );
+    }
+    if (show('resolved')) {
+      push(
+        _statusRowPill(
+          label: localizations.translate('resolved'),
+          pillBg: const Color(0xFFEFFDF4),
+          pillFg: const Color(0xFF16A34A),
+          dot: const Color(0xFF16A34A),
+          value: resolvedCount,
+          max: maxDen,
+          leadingIcon: Icons.check_box,
+        ),
+      );
+    }
+    if (show('rejected')) {
+      push(
+        _statusRowPill(
+          label: localizations.translate('rejected'),
+          pillBg: const Color(0xFFFEE2E2),
+          pillFg: const Color(0xFFDC2626),
+          dot: const Color(0xFFDC2626),
+          value: rejectedCount,
+          max: maxDen,
+        ),
+      );
+    }
+
+    return rows;
   }
 
   Widget _dateRangeCard(AppLocalizations localizations, Color baseTeal) {
@@ -755,6 +1239,30 @@ class _AuthorityAnalyticsTabState extends State<_AuthorityAnalyticsTab> {
                 ],
               );
             },
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _localize(
+              localizations,
+              'analytics_period_covered',
+              en: 'Active period (your device time):',
+              ar: 'الفترة المعتمدة (توقيت جهازك):',
+            ),
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _formattedSelectedDateBounds(localizations),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF334155),
+              height: 1.35,
+            ),
           ),
         ],
       ),

@@ -1,9 +1,13 @@
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
+import '../forgot_password_screen.dart';
 import '../../utils/app_localizations.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/national_id_utils.dart';
 
 class CitizenLoginScreen extends StatefulWidget {
   const CitizenLoginScreen({super.key});
@@ -13,6 +17,7 @@ class CitizenLoginScreen extends StatefulWidget {
 }
 
 class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
@@ -25,17 +30,31 @@ class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    // Auto-login without validation - for testing
+    if (!_formKey.currentState!.validate()) return;
+
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final success = await authProvider.login(
-      _identifierController.text.trim().isEmpty
-          ? 'Test User'
-          : _identifierController.text.trim(),
-      _passwordController.text.isEmpty ? 'test123' : _passwordController.text,
+      _identifierController.text.trim(),
+      _passwordController.text,
     );
 
-    if (success && mounted) {
-      context.go('/home');
+    if (!mounted) return;
+    if (success) {
+      final auth = Provider.of<AuthProvider>(context, listen: false);
+      if (auth.needsCitizenEmailVerification) {
+        final u = FirebaseAuth.instance.currentUser;
+        context.goNamed(
+          'citizenVerifyEmail',
+          extra: u?.email ?? '',
+        );
+      } else {
+        context.go('/home');
+      }
+    } else {
+      final msg = authProvider.authError ?? 'Login failed';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: Colors.red),
+      );
     }
   }
 
@@ -79,7 +98,9 @@ class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(24.0),
-                            child: Column(
+                            child: Form(
+                              key: _formKey,
+                              child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 // National ID/Iqama Label (above field)
@@ -99,6 +120,16 @@ class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
                                     color: Colors.black,
                                     fontSize: 16,
                                   ),
+                                  validator: (value) {
+                                    final loc = AppLocalizations.of(context);
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Please enter your National ID/Iqama';
+                                    }
+                                    if (!NationalIdUtils.isValidTenDigits(value)) {
+                                      return loc.translate('national_id_ten_digits');
+                                    }
+                                    return null;
+                                  },
                                   decoration: InputDecoration(
                                     filled: true,
                                     fillColor: AppTheme.secondaryGreen,
@@ -135,7 +166,11 @@ class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
                                       vertical: 20,
                                     ),
                                   ),
-                                  keyboardType: TextInputType.text,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(10),
+                                  ],
                                 ),
                                 const SizedBox(height: 24),
                                 // Password Label (above field)
@@ -155,6 +190,12 @@ class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
                                     color: Colors.black,
                                     fontSize: 16,
                                   ),
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Please enter your password';
+                                    }
+                                    return null;
+                                  },
                                   decoration: InputDecoration(
                                     filled: true,
                                     fillColor: AppTheme.secondaryGreen,
@@ -209,10 +250,19 @@ class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
                                 const SizedBox(height: 12),
                                 // Forgot Password - left aligned, green
                                 Align(
-                                  alignment: Alignment.centerLeft,
+                                  alignment: localizations.isRTL
+                                      ? Alignment.centerLeft
+                                      : Alignment.centerRight,
                                   child: TextButton(
                                     onPressed: () {
-                                      // TODO: Implement forgot password
+                                      Navigator.of(context).push<void>(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const ForgotPasswordScreen(
+                                                isAuthority: false,
+                                              ),
+                                        ),
+                                      );
                                     },
                                     style: TextButton.styleFrom(
                                       foregroundColor: AppTheme.primaryGreen,
@@ -264,42 +314,79 @@ class _CitizenLoginScreenState extends State<CitizenLoginScreen> {
                                         ),
                                 ),
                                 const SizedBox(height: 24),
-                                // Sign Up Link - single line (inside card)
+                                // Sign Up Link (RTL: two lines; LTR: single line)
                                 Center(
-                                  child: RichText(
-                                    textAlign: TextAlign.center,
-                                    text: TextSpan(
-                                      style: TextStyle(
-                                        color: Colors.grey[700],
-                                        fontSize: 14,
-                                      ),
-                                      children: [
-                                        TextSpan(
-                                          text:
-                                              '${localizations.translate('dont_have_account')} ',
-                                        ),
-                                        WidgetSpan(
-                                          child: InkWell(
-                                            onTap: () {
-                                              context.go('/citizen/signup');
-                                            },
-                                            child: Text(
+                                  child: localizations.isRTL
+                                      ? Column(
+                                          children: [
+                                            Text(
                                               localizations.translate(
-                                                'create_account',
+                                                'dont_have_account',
                                               ),
                                               style: TextStyle(
+                                                color: Colors.grey[700],
                                                 fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                color: AppTheme.primaryGreen,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                            const SizedBox(height: 6),
+                                            InkWell(
+                                              onTap: () {
+                                                context.go('/citizen/signup');
+                                              },
+                                              child: Text(
+                                                localizations.translate(
+                                                  'create_account',
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppTheme.primaryGreen,
+                                                ),
+                                                textAlign: TextAlign.center,
                                               ),
                                             ),
+                                          ],
+                                        )
+                                      : RichText(
+                                          textAlign: TextAlign.center,
+                                          text: TextSpan(
+                                            style: TextStyle(
+                                              color: Colors.grey[700],
+                                              fontSize: 14,
+                                            ),
+                                            children: [
+                                              TextSpan(
+                                                text:
+                                                    '${localizations.translate('dont_have_account')} ',
+                                              ),
+                                              WidgetSpan(
+                                                child: InkWell(
+                                                  onTap: () {
+                                                    context.go(
+                                                      '/citizen/signup',
+                                                    );
+                                                  },
+                                                  child: Text(
+                                                    localizations.translate(
+                                                      'create_account',
+                                                    ),
+                                                    style: TextStyle(
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color:
+                                                          AppTheme.primaryGreen,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
                                 ),
                               ],
+                            ),
                             ),
                           ),
                         ),

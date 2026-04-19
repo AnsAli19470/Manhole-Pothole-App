@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "395124672243",
+    "project_id": "amaar-b85f1",
+    "storage_bucket": "amaar-b85f1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:395124672243:android:21542bf6ef8592fdac9986",
+        "android_client_info": {
+          "package_name": "com.example.amaar_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCGVu8mT35SMu9dlhvMlTQsN8uYtLzgJUg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

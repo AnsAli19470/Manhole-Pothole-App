@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/app_localizations.dart';
 import '../../utils/app_theme.dart';
+import '../../utils/national_id_utils.dart';
 
 class CitizenSignUpScreen extends StatefulWidget {
   const CitizenSignUpScreen({super.key});
@@ -34,7 +36,7 @@ class _CitizenSignUpScreenState extends State<CitizenSignUpScreen> {
   Future<void> _handleSignUp() async {
     if (_formKey.currentState!.validate()) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      final success = await authProvider.signUp(
+      final err = await authProvider.signUp(
         fullName: _fullNameController.text.trim(),
         nationalId: _nationalIdController.text.trim(),
         phone: _phoneController.text.trim(),
@@ -42,14 +44,15 @@ class _CitizenSignUpScreenState extends State<CitizenSignUpScreen> {
         password: _passwordController.text,
       );
 
-      if (success && mounted) {
-        context.go('/citizen/dashboard');
-      } else if (mounted) {
+      if (!mounted) return;
+      if (err == null) {
+        final contact =
+            authProvider.currentUser?.email ??
+            _emailController.text.trim();
+        context.goNamed('citizenVerifyEmail', extra: contact);
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Sign up failed'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text(err), backgroundColor: Colors.red),
         );
       }
     }
@@ -217,13 +220,51 @@ class _CitizenSignUpScreenState extends State<CitizenSignUpScreen> {
                                           ),
                                     ),
                                     keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      LengthLimitingTextInputFormatter(10),
+                                    ],
+                                    onChanged: (_) => setState(() {}),
                                     validator: (value) {
+                                      final localizations =
+                                          AppLocalizations.of(context);
                                       if (value == null || value.isEmpty) {
                                         return 'Please enter your National ID/Iqama';
+                                      }
+                                      if (!NationalIdUtils.isValidTenDigits(
+                                        value,
+                                      )) {
+                                        return localizations.translate(
+                                          'national_id_ten_digits',
+                                        );
                                       }
                                       return null;
                                     },
                                   ),
+                                  if (NationalIdUtils.isValidTenDigits(
+                                    _nationalIdController.text,
+                                  )) ...[
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: Text(
+                                        '${localizations.translate('registering_as')}: ${localizations.translate(
+                                          NationalIdUtils.isSaudiCitizenDigits(
+                                                NationalIdUtils.digitsOnly(
+                                                  _nationalIdController.text,
+                                                ),
+                                              )
+                                              ? 'residency_saudi_citizen'
+                                              : 'residency_resident',
+                                        )}',
+                                        style: TextStyle(
+                                          color: AppTheme.primaryGreen,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 16),
                                   // Phone Label (above field)
                                   Text(
@@ -280,9 +321,17 @@ class _CitizenSignUpScreenState extends State<CitizenSignUpScreen> {
                                           ),
                                     ),
                                     keyboardType: TextInputType.phone,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      LengthLimitingTextInputFormatter(10),
+                                    ],
                                     validator: (value) {
+                                      final loc = AppLocalizations.of(context);
                                       if (value == null || value.isEmpty) {
                                         return 'Please enter your phone number';
+                                      }
+                                      if (value.length != 10) {
+                                        return loc.translate('phone_ten_digits');
                                       }
                                       return null;
                                     },
@@ -467,42 +516,78 @@ class _CitizenSignUpScreenState extends State<CitizenSignUpScreen> {
                                           ),
                                   ),
                                   const SizedBox(height: 16),
-                                  // Login Link - single line (inside card)
+                                  // Login Link (RTL: two lines; LTR: single line)
                                   Center(
-                                    child: RichText(
-                                      textAlign: TextAlign.center,
-                                      text: TextSpan(
-                                        style: TextStyle(
-                                          color: Colors.grey[700],
-                                          fontSize: 14,
-                                        ),
-                                        children: [
-                                          TextSpan(
-                                            text: localizations.translate(
-                                              'already_have_account',
-                                            ),
-                                          ),
-                                          const TextSpan(text: ' '),
-                                          WidgetSpan(
-                                            child: InkWell(
-                                              onTap: () {
-                                                context.go('/citizen/login');
-                                              },
-                                              child: Text(
+                                    child: localizations.isRTL
+                                        ? Column(
+                                            children: [
+                                              Text(
                                                 localizations.translate(
-                                                  'login',
+                                                  'already_have_account',
                                                 ),
                                                 style: TextStyle(
+                                                  color: Colors.grey[700],
                                                   fontSize: 14,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: AppTheme.primaryGreen,
+                                                ),
+                                                textAlign: TextAlign.center,
+                                              ),
+                                              const SizedBox(height: 6),
+                                              InkWell(
+                                                onTap: () {
+                                                  context.go('/citizen/login');
+                                                },
+                                                child: Text(
+                                                  localizations.translate(
+                                                    'login',
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: AppTheme.primaryGreen,
+                                                  ),
+                                                  textAlign: TextAlign.center,
                                                 ),
                                               ),
+                                            ],
+                                          )
+                                        : RichText(
+                                            textAlign: TextAlign.center,
+                                            text: TextSpan(
+                                              style: TextStyle(
+                                                color: Colors.grey[700],
+                                                fontSize: 14,
+                                              ),
+                                              children: [
+                                                TextSpan(
+                                                  text: localizations.translate(
+                                                    'already_have_account',
+                                                  ),
+                                                ),
+                                                const TextSpan(text: ' '),
+                                                WidgetSpan(
+                                                  child: InkWell(
+                                                    onTap: () {
+                                                      context.go(
+                                                        '/citizen/login',
+                                                      );
+                                                    },
+                                                    child: Text(
+                                                      localizations.translate(
+                                                        'login',
+                                                      ),
+                                                      style: TextStyle(
+                                                        fontSize: 14,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color:
+                                                            AppTheme.primaryGreen,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
                                   ),
                                 ],
                               ),

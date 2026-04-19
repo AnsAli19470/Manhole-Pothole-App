@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
+import '../forgot_password_screen.dart';
 import '../../models/user.dart';
 import '../../utils/app_localizations.dart';
 import '../../utils/app_theme.dart';
@@ -26,13 +27,10 @@ class _AuthorityLoginScreenState extends State<AuthorityLoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    // Auto-login without validation - for testing
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final success = await authProvider.login(
-      _usernameController.text.trim().isEmpty
-          ? 'Test Authority'
-          : _usernameController.text.trim(),
-      _passwordController.text.isEmpty ? 'test123' : _passwordController.text,
+      _usernameController.text.trim(),
+      _passwordController.text,
       role: UserRole.authority,
     );
 
@@ -81,6 +79,17 @@ class _AuthorityLoginScreenState extends State<AuthorityLoginScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                if (authProvider.authError != null) ...[
+                                  Text(
+                                    authProvider.authError!,
+                                    style: const TextStyle(
+                                      color: Colors.red,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
                                 Text(
                                   localizations.translate('username'),
                                   style: TextStyle(
@@ -92,6 +101,7 @@ class _AuthorityLoginScreenState extends State<AuthorityLoginScreen> {
                                 const SizedBox(height: 8),
                                 TextFormField(
                                   controller: _usernameController,
+                                  keyboardType: TextInputType.emailAddress,
                                   style: const TextStyle(
                                     color: Colors.black,
                                     fontSize: 16,
@@ -159,9 +169,20 @@ class _AuthorityLoginScreenState extends State<AuthorityLoginScreen> {
                                 ),
                                 const SizedBox(height: 12),
                                 Align(
-                                  alignment: Alignment.centerRight,
+                                  alignment: localizations.isRTL
+                                      ? Alignment.centerLeft
+                                      : Alignment.centerRight,
                                   child: TextButton(
-                                    onPressed: () {},
+                                    onPressed: () {
+                                      Navigator.of(context).push<void>(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const ForgotPasswordScreen(
+                                                isAuthority: true,
+                                              ),
+                                        ),
+                                      );
+                                    },
                                     child: Text(
                                       localizations.translate(
                                         'forgot_password',
